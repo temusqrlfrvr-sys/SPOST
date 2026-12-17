@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPost</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 min-h-screen transition-colors duration-200">
+
+  <!-- ==================== TOP STATUS BAR (ALWAYS VISIBLE) ==================== -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md">
+    <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0">S</div>
+        <span class="font-extrabold text-lg tracking-tight">SPost</span>
+        <!-- Live Turso Status Badge -->
+        <div id="tursoStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 truncate">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+          <span id="tursoStatusText" class="truncate">Connecting...</span>
+          <button id="tursoRetryBtn" onclick="initTurso(true)" class="hidden ml-1 underline hover:opacity-80 font-bold">Retry</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="initTurso(false)" title="Test Turso Connection" class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-600 dark:text-zinc-300 transition">Test Connection</button>
+        <button onclick="initTurso(true)" title="Repair Turso Schema" class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 text-xs font-semibold text-amber-600 dark:text-amber-400 transition">Repair Schema</button>
+        <button onclick="toggleTheme()" title="Toggle dark/light mode" class="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 transition">
+          <svg id="themeIconDark" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <svg id="themeIconLight" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+        <div id="headerUserPill" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-semibold">
+          <span id="headerUsername">@user</span>
+          <span id="headerAdminBadge" class="hidden px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold">ADMIN</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Diagnostic Error Banner (shown whenever a Turso query/init fails) -->
+  <div id="diagnosticErrorBanner" class="hidden max-w-5xl mx-auto px-4 pt-3">
+    <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span id="diagErrorSummary" class="text-xs font-bold">Turso Database Error</span>
+        <div class="flex items-center gap-2">
+          <button onclick="repairSchema(true)" class="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold transition">Repair Schema</button>
+          <button onclick="document.getElementById('diagnosticErrorBanner').classList.add('hidden')" class="px-2.5 py-1 rounded-xl bg-rose-500/20 text-[11px] font-semibold">Dismiss</button>
+        </div>
+      </div>
+      <pre id="diagErrorDetails" class="text-[11px] font-mono whitespace-pre-wrap break-all bg-black/10 dark:bg-black/30 p-2.5 rounded-xl"></pre>
+    </div>
+  </div>
+
+  <!-- ==================== AUTH SCREEN (RENDERS IMMEDIATELY) ==================== -->
+  <main id="authScreen" class="max-w-md mx-auto px-4 py-10 sm:py-16">
+    <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-200/50 dark:shadow-black/40">
+      <div class="text-center mb-6">
+        <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center text-white font-extrabold text-2xl shadow-lg shadow-indigo-500/25">S</div>
+        <h1 class="text-2xl font-extrabold tracking-tight">Welcome to SPost</h1>
+        <p class="text-sm text-slate-500 dark:text-zinc-400 mt-1">Sign in or create an account to join groups and share posts.</p>
+      </div>
+
+      <!-- Auth Mode Switch -->
+      <div class="grid grid-cols-2 p-1 rounded-2xl bg-slate-100 dark:bg-zinc-800 mb-5">
+        <button id="authTabSignIn" onclick="switchAuthTab('signin')" class="py-2 rounded-xl text-sm font-semibold transition bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm">Sign In</button>
+        <button id="authTabSignUp" onclick="switchAuthTab('signup')" class="py-2 rounded-xl text-sm font-semibold transition text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white">Create Account</button>
+      </div>
+
+      <!-- Auth Error Alert -->
+      <div id="authError" class="hidden mb-4 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-medium"></div>
+
+      <!-- Sign In Form -->
+      <form id="signInForm" onsubmit="handleSignIn(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1.5">Username</label>
+          <input id="signInUsername" type="text" required autocomplete="username" placeholder="Enter your username"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1.5">Password</label>
+          <input id="signInPassword" type="password" required autocomplete="current-password" placeholder="Enter your password"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <button type="submit" id="signInBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition">
+          Sign In
+        </button>
+        <div class="pt-1 flex items-center justify-center gap-3 text-[11px] text-slate-400">
+          <button type="button" onclick="initTurso(true)" class="underline hover:text-slate-600 dark:hover:text-zinc-200">Test Connection</button>
+          <span>&bull;</span>
+          <button type="button" onclick="repairSchema(true)" class="underline hover:text-slate-600 dark:hover:text-zinc-200">Repair Schema</button>
+        </div>
+      </form>
+
+      <!-- Create Account Form -->
+      <form id="signUpForm" onsubmit="handleSignUp(event)" class="hidden space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1.5">Choose Username</label>
+          <input id="signUpUsername" type="text" required autocomplete="username" placeholder="e.g. alex_dev"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1.5">Password</label>
+          <input id="signUpPassword" type="password" required minlength="4" autocomplete="new-password" placeholder="At least 4 characters"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <button type="submit" id="signUpBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition">
+          Create Account
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ==================== MAIN APP SHELL (AFTER LOGIN) ==================== -->
+  <div id="appShell" class="hidden max-w-5xl mx-auto px-4 pt-5 pb-24 sm:pb-12">
+
+    <!-- Desktop / Tablet Tab Nav -->
+    <nav class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 mb-2 border-b border-slate-200 dark:border-zinc-800">
+      <button data-tab="feed" onclick="switchTab('feed')" class="app-tab-btn px-4 py-2 rounded-2xl text-sm font-semibold transition flex items-center gap-2 shrink-0 bg-indigo-600 text-white shadow-sm">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        Feed
+      </button>
+      <button data-tab="search" onclick="switchTab('search')" class="app-tab-btn px-4 py-2 rounded-2xl text-sm font-semibold transition flex items-center gap-2 shrink-0 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+        Search & Groups
+      </button>
+      <button data-tab="post" onclick="switchTab('post')" class="app-tab-btn px-4 py-2 rounded-2xl text-sm font-semibold transition flex items-center gap-2 shrink-0 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        Create Post
+      </button>
+      <button data-tab="settings" onclick="switchTab('settings')" class="app-tab-btn px-4 py-2 rounded-2xl text-sm font-semibold transition flex items-center gap-2 shrink-0 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Settings
+      </button>
+      <button id="adminTabBtn" data-tab="admin" onclick="switchTab('admin')" class="hidden app-tab-btn px-4 py-2 rounded-2xl text-sm font-semibold transition items-center gap-2 shrink-0 bg-white dark:bg-zinc-900 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/10">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+        Admin
+        <span id="openReportsBadge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">0</span>
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: FEED ==================== -->
+    <section id="tab-feed" class="max-w-2xl mx-auto space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <button id="filterAllBtn" onclick="setGroupFilter('')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 text-white shrink-0 transition">All Posts</button>
+          <select id="feedGroupFilterSelect" onchange="setGroupFilter(this.value)" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">Filter by Group...</option>
+          </select>
+          <div id="activeGroupFilterPill" class="hidden items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400 border border-fuchsia-500/30 shrink-0">
+            <span id="activeGroupFilterName"></span>
+            <button onclick="setGroupFilter('')" class="hover:opacity-70 font-bold">&times;</button>
+          </div>
+        </div>
+        <button onclick="refreshAllData(true)" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 transition">Refresh</button>
+      </div>
+
+      <div id="feedContainer" class="space-y-4"></div>
+    </section>
+
+    <!-- ==================== TAB 2: SEARCH & GROUPS ==================== -->
+    <section id="tab-search" class="hidden max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- User & Post Search -->
+      <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight">Search People & Posts</h2>
+          <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Find accounts by username or filter feed captions.</p>
+        </div>
+        <input id="searchInput" type="text" oninput="renderSearchAndFeed()" placeholder="Search @usernames or captions..."
+          class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <div id="peopleSearchResults" class="space-y-2 max-h-80 overflow-y-auto"></div>
+      </div>
+
+      <!-- Groups (6-Digit Join Code) -->
+      <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight">Groups (6-Digit Code)</h2>
+          <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Create a group or join one using its 6-digit code.</p>
+        </div>
+
+        <form onsubmit="handleJoinGroup(event)" class="flex gap-2">
+          <input id="joinCodeInput" type="text" maxlength="6" pattern="\d{6}" required placeholder="Enter 6-digit code"
+            class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0 transition">Join</button>
+        </form>
+
+        <form onsubmit="handleCreateGroup(event)" class="flex flex-col sm:flex-row gap-2">
+          <input id="newGroupNameInput" type="text" required maxlength="32" placeholder="New group name"
+            class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="newGroupCodeInput" type="text" maxlength="6" pattern="\d{6}" placeholder="Custom 6-digit (optional)"
+            class="w-full sm:w-44 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-zinc-700 hover:opacity-90 text-white text-xs font-semibold shrink-0 transition">Create</button>
+        </form>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-zinc-800">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Your Groups</p>
+          <div id="joinedGroupsList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CREATE POST ==================== -->
+    <section id="tab-post" class="hidden max-w-2xl mx-auto">
+      <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-xl font-extrabold tracking-tight">Create a Post</h2>
+          <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Share a caption, one or multiple images, or a video.</p>
+        </div>
+
+        <textarea id="postCaptionInput" rows="4" placeholder="What's on your mind?"
+          class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"></textarea>
+
+        <!-- Group Selector & Admin Anonymous Option -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Post to Group (optional)</label>
+            <select id="postGroupSelect" class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="">Public (All Posts)</option>
+            </select>
+          </div>
+          <div id="adminAnonWrapper" class="hidden flex items-end pb-2">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 w-full">
+              <input id="postAsAnonCheckbox" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+              <span class="text-xs font-semibold text-amber-600 dark:text-amber-400">Post as (Anonymous)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Media Inputs -->
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-dashed border-slate-300 dark:border-zinc-700 space-y-3">
+          <div class="flex flex-wrap gap-2 items-center">
+            <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800 transition">
+              Upload Image(s) / Video
+              <input id="mediaFileInput" type="file" accept="image/*,video/*" multiple onchange="handleMediaFiles(event)" class="hidden" />
+            </label>
+            <span class="text-xs text-slate-400">or paste a direct URL:</span>
+          </div>
+
+          <div class="flex gap-2">
+            <select id="mediaUrlType" class="px-2.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs font-semibold">
+              <option value="image">Image URL</option>
+              <option value="video">Video URL</option>
+            </select>
+            <input id="mediaUrlInput" type="url" placeholder="https://..."
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="addMediaUrl()" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-zinc-700 text-white text-xs font-semibold shrink-0 hover:opacity-90 transition">Add</button>
+          </div>
+
+          <div id="mediaPreviewGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1"></div>
+        </div>
+
+        <button onclick="handleCreatePost()" id="publishPostBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition">
+          Publish Post
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SETTINGS ==================== -->
+    <section id="tab-settings" class="hidden max-w-2xl mx-auto space-y-6">
+      <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5">
+        <div>
+          <h2 class="text-xl font-extrabold tracking-tight">Account Settings</h2>
+          <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Signed in as <strong id="settingsCurrentUser">@user</strong></p>
+        </div>
+
+        <!-- Change Username -->
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="newUsernameInput" type="text" placeholder="New username"
+            class="flex-1 px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button onclick="handleChangeUsername()" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shrink-0">Change Username</button>
+        </div>
+
+        <!-- Change Password -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="currentPasswordInput" type="password" placeholder="Current password"
+            class="px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="newPasswordInput" type="password" placeholder="New password (min 4 chars)"
+            class="px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button onclick="handleChangePassword()" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shrink-0">Change Password</button>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200 dark:border-zinc-800 flex flex-wrap gap-3">
+          <button onclick="handleSignOut()" class="px-5 py-2.5 rounded-2xl bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-sm font-semibold transition">Sign Out</button>
+          <button onclick="openDeleteModal()" class="px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold transition">Delete Account</button>
+        </div>
+      </div>
+
+      <!-- Turso Database Status Card -->
+      <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+        <div>
+          <h3 class="text-sm font-bold">Turso Database Connection & Schema</h3>
+          <p id="settingsTursoDetail" class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Checking status...</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="tursoUrlInput" type="text" placeholder="https://...turso.io"
+            class="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="tursoTokenInput" type="password" placeholder="Turso Auth Token"
+            class="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="applyTursoCredentials()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">Save & Connect</button>
+          <button onclick="initTurso(false)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">Test Connection</button>
+          <button onclick="initTurso(true)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold transition">Repair Schema</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: ADMIN ==================== -->
+    <section id="tab-admin" class="hidden max-w-4xl mx-auto space-y-6">
+      <div class="bg-white dark:bg-zinc-900 border border-amber-500/30 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-extrabold tracking-tight text-amber-600 dark:text-amber-400">Admin Moderation Center</h2>
+          <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Ban or unban accounts, take down posts, post as (Anonymous), and respond to user reports.</p>
+        </div>
+        <button onclick="goToAnonPost()" class="px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold transition">
+          + Create (Anonymous) Post
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Manage Users -->
+        <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-3">Users</h3>
+          <div id="adminUsersList" class="space-y-2 max-h-96 overflow-y-auto"></div>
+        </div>
+
+        <!-- Reports Queue -->
+        <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-3">Reports</h3>
+          <div id="adminReportsList" class="space-y-3 max-h-96 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== MODALS & TOASTS ==================== -->
+  <!-- Report Modal -->
+  <div id="reportModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+      <h3 class="text-lg font-bold">Report Post</h3>
+      <p class="text-xs text-slate-500 dark:text-zinc-400">Tell the admin why this post should be reviewed.</p>
+      <textarea id="reportReasonInput" rows="3" placeholder="Write a reason..."
+        class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeReportModal()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-zinc-800 text-xs font-semibold">Cancel</button>
+        <button onclick="submitReport()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">Submit Report</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Account Modal -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+      <h3 class="text-lg font-bold text-rose-600 dark:text-rose-400">Delete Account?</h3>
+      <p class="text-xs text-slate-500 dark:text-zinc-400">This will permanently remove your account from SPost. This action cannot be undone.</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-zinc-800 text-xs font-semibold">Cancel</button>
+        <button onclick="confirmDeleteAccount()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-4 z-[60] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- ==================== APP SCRIPT ==================== -->
+  <script>
+    // ---------- TOP-LEVEL STATE DECLARATIONS (MUST RUN BEFORE ANY FUNCTIONS) ----------
+    let dbReady = false;
+    let currentUser = null;
+    let activeTab = 'feed';
+    let authMode = 'signin';
+    let feedFilter = '';
+    let activeGroupFilter = '';
+    let searchQuery = '';
+    let mediaItems = [];
+    let composerMedia = [];
+    let modalState = { reportPostId: null, deleteAccountOpen: false };
+    let reportingPostId = null;
+    let expandedComments = new Set();
+
+    let dbReadyPromise = null;
+    let dbStatus = 'connecting';
+    let lastDbError = null;
+
+    let allUsers = [];
+    let allGroups = [];
+    let allGroupMembers = [];
+    let memberships = [];
+    let allPosts = [];
+    let posts = [];
+    let groups = [];
+    let allComments = [];
+    let comments = [];
+    let allLikes = [];
+    let likes = [];
+    let allReports = [];
+    let reports = [];
+    let users = [];
+
+    // ---------- TURSO CONFIG (LIVE HTTP API ONLY — NO LOCALSTORAGE DB) ----------
+    function normalizeTursoUrl(raw) {
+      let u = String(raw || '').trim();
+      if (u.startsWith('libsql://')) u = 'https://' + u.slice('libsql://'.length);
+      return u.replace(/\/+$/, '');
+    }
+
+    let TURSO_URL = normalizeTursoUrl("libsql://spost-temusqrlfrvr-sys.aws-us-east-2.turso.io");
+    let TURSO_TOKEN = "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTc1MTAyMjMsImlkIjoiMDFhMjgzZjQtZDMwMS03YTEwLWEyMDMtMmNmYTM1YmNiNTYyIiwia2lkIjoiSTY0T3ZpdW1BLXYza1V4OFpobDFBV09CNlVnOS1CMzhSekVZcmZzdVllTSIsInJpZCI6IjE2MmZiOTdiLWU5NDItNDhiYy1iMThkLTU5N2FlZmE3MjhlZSJ9.EiQSVLjdODnxtRx3cKxFeuwJs88fmxBNgxSZZ-OdSamsrmcT5GcfDoIVPUj1KQKit6ucSadPoL21N1HwJ6TEAw";
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      html.classList.toggle('dark');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const el = document.createElement('div');
+      const colorMap = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-zinc-900 text-white border-zinc-700'
+      };
+      el.className = `px-4 py-3 rounded-2xl border text-xs font-semibold shadow-xl pointer-events-auto transition-all duration-200 ${colorMap[type] || colorMap.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 200);
+      }, 3200);
+    }
+
+    function setTursoStatus(state, label) {
+      dbStatus = state;
+      const badge = document.getElementById('tursoStatusBadge');
+      const textEl = document.getElementById('tursoStatusText');
+      const retryBtn = document.getElementById('tursoRetryBtn');
+      const detailEl = document.getElementById('settingsTursoDetail');
+      if (textEl) textEl.textContent = label || state;
+      if (detailEl) detailEl.textContent = `Endpoint: ${TURSO_URL} • Status: ${label || state}`;
+      if (badge) {
+        if (state === 'connected' && dbReady) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 truncate';
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span><span id="tursoStatusText" class="truncate">${escapeHtml(label || 'Connected to Turso')}</span>`;
+        } else if (state === 'error') {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 truncate';
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span><span id="tursoStatusText" class="truncate">${escapeHtml(label || 'Connection error')}</span><button id="tursoRetryBtn" onclick="initTurso(false)" class="ml-1 underline hover:opacity-80 font-bold">Retry</button>`;
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 truncate';
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span><span id="tursoStatusText" class="truncate">${escapeHtml(label || 'Connecting...')}</span>`;
+        }
+      }
+      if (retryBtn && state !== 'error') retryBtn.classList.add('hidden');
+    }
+
+    // In-memory state (never persisted to localStorage)
+    function showDiagnosticError(summary, details) {
+      lastDbError = { summary, details };
+      try {
+        const banner = document.getElementById('diagnosticErrorBanner');
+        const sumEl = document.getElementById('diagErrorSummary');
+        const detEl = document.getElementById('diagErrorDetails');
+        if (banner && sumEl && detEl) {
+          sumEl.textContent = summary || 'Turso Database Error';
+          detEl.textContent = typeof details === 'string' ? details : JSON.stringify(details, null, 2);
+          banner.classList.remove('hidden');
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    function clearDiagnosticError() {
+      lastDbError = null;
+      const banner = document.getElementById('diagnosticErrorBanner');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    function applyTursoCredentials() {
+      const urlVal = document.getElementById('tursoUrlInput')?.value.trim();
+      const tokVal = document.getElementById('tursoTokenInput')?.value.trim();
+      if (urlVal) TURSO_URL = normalizeTursoUrl(urlVal);
+      if (tokVal) TURSO_TOKEN = tokVal;
+      dbReady = false;
+      dbReadyPromise = null;
+      initTurso(true);
+    }
+
+    // ---------- TURSO HTTP PIPELINE ----------
+    function encodeArg(v) {
+      if (v === null || v === undefined) return { type: 'null' };
+      if (typeof v === 'number' && Number.isInteger(v)) return { type: 'integer', value: String(v) };
+      return { type: 'text', value: String(v) };
+    }
+
+    async function tursoPipeline(statements) {
+      const requests = statements.map(s => ({
+        type: 'execute',
+        stmt: { sql: s.sql, args: (s.args || []).map(encodeArg) }
+      }));
+      requests.push({ type: 'close' });
+
+      let resp;
+      try {
+        resp = await fetch(`${TURSO_URL}/v2/pipeline`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${TURSO_TOKEN}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ requests })
+        });
+      } catch (netErr) {
+        const info = `Endpoint: ${TURSO_URL}/v2/pipeline\nNetwork Error: ${netErr.message}\nSQL: ${statements.map(s => s.sql).join(' ; ')}`;
+        showDiagnosticError('Network error reaching Turso', info);
+        throw new Error(`Network error: ${netErr.message}`);
+      }
+
+      const rawText = await resp.text();
+      let json = null;
+      try { json = JSON.parse(rawText); } catch {}
+
+      if (!resp.ok) {
+        const msg = json?.message || rawText || `HTTP ${resp.status}`;
+        const info = `HTTP Status: ${resp.status}\nTurso Message: ${msg}\nSQL: ${statements.map(s => s.sql).join(' ; ')}`;
+        showDiagnosticError(`HTTP ${resp.status} from Turso`, info);
+        throw new Error(`HTTP ${resp.status}: ${msg}`);
+      }
+
+      const results = [];
+      for (let i = 0; i < statements.length; i++) {
+        const res = json?.results?.[i];
+        const failingSql = statements[i].sql;
+        if (!res) {
+          const info = `HTTP Status: ${resp.status}\nTurso Message: Missing result at index ${i}\nFailing SQL: ${failingSql}`;
+          showDiagnosticError('Missing Turso pipeline result', info);
+          throw new Error(`Missing result at index ${i} for SQL: ${failingSql}`);
+        }
+        if (res.type === 'error') {
+          const errMsg = res?.error?.message || 'Unknown Turso SQL error';
+          const info = `HTTP Status: ${resp.status}\nTurso Error: ${errMsg}\nFailing SQL: ${failingSql}\nArgs: ${JSON.stringify(statements[i].args || [])}`;
+          showDiagnosticError(`SQL Error: ${errMsg}`, info);
+          throw new Error(`${errMsg} [SQL: ${failingSql}]`);
+        }
+        results.push(res.response?.result || { cols: [], rows: [] });
+      }
+      clearDiagnosticError();
+      return results;
+    }
+
+    async function rawExec(sql, args = []) {
+      const [res] = await tursoPipeline([{ sql, args }]);
+      return res;
+    }
+
+    async function ensureReady(forceRepair = false) {
+      if (dbReady && !forceRepair) return true;
+      if (!forceRepair && dbReadyPromise) return dbReadyPromise;
+
+      const task = (async () => {
+        setTursoStatus('connecting', forceRepair ? 'Repairing schema...' : 'Connecting...');
+        try {
+          await ensureSchemaAndSeed(forceRepair);
+          // Verify connection with an explicit ping query
+          await rawExec('SELECT 1 AS ok');
+          dbReady = true;
+          setTursoStatus('connected', 'Connected to Turso');
+          return true;
+        } catch (err) {
+          dbReady = false;
+          setTursoStatus('error', 'Connection error');
+          showDiagnosticError(
+            forceRepair ? 'Schema repair failed' : 'Turso initialization failed',
+            err.message
+          );
+          throw err;
+        } finally {
+          dbReadyPromise = null;
+        }
+      })();
+
+      if (!forceRepair) dbReadyPromise = task;
+      return task;
+    }
+
+    async function executeStmt(sql, args = []) {
+      await ensureReady(false);
+      return rawExec(sql, args);
+    }
+
+    async function queryAll(sql, args = []) {
+      const res = await executeStmt(sql, args);
+      return rowsToObjects(res);
+    }
+
+    async function queryOne(sql, args = []) {
+      const rows = await queryAll(sql, args);
+      return rows[0] || null;
+    }
+
+    // Keep tursoExec alias routed through ensureReady so no caller runs before init
+    async function tursoExec(sql, args = []) {
+      return executeStmt(sql, args);
+    }
+
+    function rowsToObjects(result) {
+      if (!result || !result.cols || !result.rows) return [];
+      const cols = result.cols.map(c => c.name);
+      return result.rows.map(row => {
+        const obj = {};
+        row.forEach((cell, idx) => {
+          if (cell.type === 'null') obj[cols[idx]] = null;
+          else if (cell.type === 'integer') obj[cols[idx]] = Number(cell.value);
+          else if (cell.type === 'float') obj[cols[idx]] = Number(cell.value);
+          else obj[cols[idx]] = cell.value;
+        });
+        return obj;
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // ---------- STRICTLY SEQUENTIAL SCHEMA & SEED ----------
+    const EXPECTED_COLUMNS = {
+      users: [
+        { name: 'id', def: 'TEXT PRIMARY KEY' },
+        { name: 'username', def: 'TEXT' },
+        { name: 'password', def: 'TEXT' },
+        { name: 'is_admin', def: 'INTEGER DEFAULT 0' },
+        { name: 'is_banned', def: 'INTEGER DEFAULT 0' },
+        { name: 'ban_reason', def: "TEXT DEFAULT ''" },
+        { name: 'created_at', def: 'TEXT' }
+      ],
+      groups: [
+        { name: 'id', def: 'TEXT PRIMARY KEY' },
+        { name: 'name', def: 'TEXT' },
+        { name: 'join_code', def: 'TEXT' },
+        { name: 'created_by', def: 'TEXT' },
+        { name: 'created_at', def: 'TEXT' }
+      ],
+      group_members: [
+        { name: 'group_id', def: 'TEXT' },
+        { name: 'user_id', def: 'TEXT' }
+      ],
+      posts: [
+        { name: 'id', def: 'TEXT PRIMARY KEY' },
+        { name: 'user_id', def: 'TEXT' },
+        { name: 'author_name', def: 'TEXT' },
+        { name: 'group_id', def: 'TEXT' },
+        { name: 'caption', def: 'TEXT' },
+        { name: 'media_json', def: 'TEXT' },
+        { name: 'created_at', def: 'TEXT' }
+      ],
+      comments: [
+        { name: 'id', def: 'TEXT PRIMARY KEY' },
+        { name: 'post_id', def: 'TEXT' },
+        { name: 'user_id', def: 'TEXT' },
+        { name: 'author_name', def: 'TEXT' },
+        { name: 'text', def: 'TEXT' },
+        { name: 'created_at', def: 'TEXT' }
+      ],
+      likes: [
+        { name: 'post_id', def: 'TEXT' },
+        { name: 'user_id', def: 'TEXT' }
+      ],
+      reports: [
+        { name: 'id', def: 'TEXT PRIMARY KEY' },
+        { name: 'post_id', def: 'TEXT' },
+        { name: 'reporter_id', def: 'TEXT' },
+        { name: 'reporter_name', def: 'TEXT' },
+        { name: 'reason', def: 'TEXT' },
+        { name: 'admin_response', def: "TEXT DEFAULT ''" },
+        { name: 'status', def: "TEXT DEFAULT 'open'" },
+        { name: 'created_at', def: 'TEXT' }
+      ]
+    };
+
+    async function ensureSchemaAndSeed() {
+      // Step 1: Sequentially create all 7 tables
+      const tableDefs = [
+        `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT, password TEXT, is_admin INTEGER DEFAULT 0, is_banned INTEGER DEFAULT 0, ban_reason TEXT DEFAULT '', created_at TEXT)`,
+        `CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT, join_code TEXT, created_by TEXT, created_at TEXT)`,
+        `CREATE TABLE IF NOT EXISTS group_members (group_id TEXT, user_id TEXT, PRIMARY KEY(group_id, user_id))`,
+        `CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, user_id TEXT, author_name TEXT, group_id TEXT, caption TEXT, media_json TEXT, created_at TEXT)`,
+        `CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, post_id TEXT, user_id TEXT, author_name TEXT, text TEXT, created_at TEXT)`,
+        `CREATE TABLE IF NOT EXISTS likes (post_id TEXT, user_id TEXT, PRIMARY KEY(post_id, user_id))`,
+        `CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, post_id TEXT, reporter_id TEXT, reporter_name TEXT, reason TEXT, admin_response TEXT DEFAULT '', status TEXT DEFAULT 'open', created_at TEXT)`
+      ];
+      for (const ddl of tableDefs) {
+        await rawExec(ddl);
+      }
+
+      // Step 2: Sequentially inspect PRAGMA table_info(<table>) and add only genuinely missing columns
+      for (const [tableName, cols] of Object.entries(EXPECTED_COLUMNS)) {
+        const infoRes = await rawExec(`PRAGMA table_info(${tableName})`);
+        const existingCols = new Set(rowsToObjects(infoRes).map(c => c.name));
+        for (const col of cols) {
+          if (!existingCols.has(col.name)) {
+            const addDef = col.def.replace(/\s+PRIMARY KEY/i, '');
+            await rawExec(`ALTER TABLE ${tableName} ADD COLUMN ${col.name} ${addDef}`);
+          }
+        }
+      }
+
+      // Ensure unique indexes after columns are guaranteed present
+      await rawExec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)`);
+      await rawExec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_groups_join_code ON groups(join_code)`);
+
+      // Step 3: Delete any demo accounts ('maya', 'devon') if present
+      await rawExec(`DELETE FROM users WHERE LOWER(username) IN ('maya', 'devon')`);
+
+      // Step 4: Upsert admin account via SELECT then INSERT or UPDATE
+      const existingAdmin = rowsToObjects(await rawExec(`SELECT id FROM users WHERE LOWER(username) = 'admin'`))[0];
+      if (existingAdmin) {
+        await rawExec(
+          `UPDATE users SET username = 'admin', password = ?, is_admin = 1, is_banned = 0, ban_reason = '' WHERE id = ?`,
+          ['Webb1202954', existingAdmin.id]
+        );
+      } else {
+        await rawExec(
+          `INSERT INTO users (id, username, password, is_admin, is_banned, ban_reason, created_at) VALUES (?, 'admin', ?, 1, 0, '', ?)`,
+          ['u_admin', 'Webb1202954', new Date().toISOString()]
+        );
+      }
+    }
+
+    async function repairSchema(showNotification = false) {
+      dbReady = false;
+      dbReadyPromise = null;
+      try {
+        await ensureReady(true);
+        await refreshAllData(false);
+        if (showNotification) showToast('Turso schema repaired & admin verified!', 'success');
+      } catch (err) {
+        if (showNotification) showToast('Schema repair failed: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- NON-BLOCKING INIT ----------
+    async function initTurso(forceRepair = false) {
+      if (forceRepair) {
+        dbReady = false;
+        dbReadyPromise = null;
+      }
+      try {
+        await ensureReady(forceRepair);
+        await refreshAllData(false);
+        if (forceRepair) showToast('Connected & schema verified!', 'success');
+      } catch (err) {
+        // Error banner & status already updated inside ensureReady
+      }
+    }
+
+    async function refreshAllData(showNotification = false) {
+      try {
+        await ensureReady(false);
+        const [uRows, gRows, gmRows, pRows, cRows, lRows, rRows] = await Promise.all([
+          queryAll(`SELECT id, username, is_admin, is_banned, ban_reason, created_at FROM users ORDER BY username ASC`),
+          queryAll(`SELECT id, name, join_code, created_by, created_at FROM groups ORDER BY created_at DESC`),
+          queryAll(`SELECT group_id, user_id FROM group_members`),
+          queryAll(`SELECT id, user_id, author_name, group_id, caption, media_json, created_at FROM posts ORDER BY created_at DESC`),
+          queryAll(`SELECT id, post_id, user_id, author_name, text, created_at FROM comments ORDER BY created_at ASC`),
+          queryAll(`SELECT post_id, user_id FROM likes`),
+          queryAll(`SELECT id, post_id, reporter_id, reporter_name, reason, admin_response, status, created_at FROM reports ORDER BY created_at DESC`)
+        ]);
+
+        allUsers = uRows;
+        users = allUsers;
+        allGroups = gRows;
+        groups = allGroups;
+        allGroupMembers = gmRows;
+        memberships = allGroupMembers;
+        allPosts = pRows;
+        posts = allPosts;
+        allComments = cRows;
+        comments = allComments;
+        allLikes = lRows;
+        likes = allLikes;
+        allReports = rRows;
+        reports = allReports;
+
+        if (currentUser) {
+          const fresh = allUsers.find(u => u.id === currentUser.id);
+          if (!fresh || Number(fresh.is_banned) === 1) {
+            const reason = fresh?.ban_reason ? ` Reason: ${fresh.ban_reason}` : '';
+            handleSignOut();
+            showAuthError(fresh?.is_banned ? `Your account has been banned.${reason}` : 'Your account no longer exists.');
+            return;
+          }
+          currentUser = { ...currentUser, username: fresh.username, is_admin: fresh.is_admin, is_banned: fresh.is_banned, ban_reason: fresh.ban_reason };
+          renderApp();
+        }
+        if (showNotification) showToast('Data refreshed.', 'success');
+      } catch (err) {
+        if (showNotification) showToast('Refresh failed: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- AUTH UI & LOGIC ----------
+    function switchAuthTab(mode) {
+      authMode = mode;
+      const signInTab = document.getElementById('authTabSignIn');
+      const signUpTab = document.getElementById('authTabSignUp');
+      const signInForm = document.getElementById('signInForm');
+      const signUpForm = document.getElementById('signUpForm');
+      document.getElementById('authError').classList.add('hidden');
+
+      if (mode === 'signin') {
+        signInTab.className = 'py-2 rounded-xl text-sm font-semibold transition bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm';
+        signUpTab.className = 'py-2 rounded-xl text-sm font-semibold transition text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white';
+        signInForm.classList.remove('hidden');
+        signUpForm.classList.add('hidden');
+      } else {
+        signUpTab.className = 'py-2 rounded-xl text-sm font-semibold transition bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm';
+        signInTab.className = 'py-2 rounded-xl text-sm font-semibold transition text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white';
+        signUpForm.classList.remove('hidden');
+        signInForm.classList.add('hidden');
+      }
+    }
+
+    function showAuthError(msg) {
+      const box = document.getElementById('authError');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    async function handleSignIn(e) {
+      e.preventDefault();
+      document.getElementById('authError').classList.add('hidden');
+      const username = document.getElementById('signInUsername').value.trim();
+      const password = document.getElementById('signInPassword').value;
+      const btn = document.getElementById('signInBtn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      try {
+        await ensureReady(false);
+        const user = await queryOne(
+          `SELECT id, username, password, is_admin, is_banned, ban_reason FROM users WHERE LOWER(username) = LOWER(?)`,
+          [username]
+        );
+        if (!user || user.password !== password) {
+          showAuthError('Invalid username or password.');
+          return;
+        }
+        if (Number(user.is_banned) === 1) {
+          showAuthError(`This account has been banned by an admin.${user.ban_reason ? ' Reason: ' + user.ban_reason : ''}`);
+          return;
+        }
+        currentUser = user;
+        await refreshAllData(false);
+        enterApp();
+        showToast(`Welcome back, @${user.username}!`, 'success');
+      } catch (err) {
+        showAuthError('Connection error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    }
+
+    async function handleSignUp(e) {
+      e.preventDefault();
+      document.getElementById('authError').classList.add('hidden');
+      const username = document.getElementById('signUpUsername').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+      const password = document.getElementById('signUpPassword').value;
+      if (!username) return showAuthError('Username must contain letters, numbers, or underscores.');
+
+      const btn = document.getElementById('signUpBtn');
+      btn.disabled = true;
+      btn.textContent = 'Creating...';
+
+      try {
+        await ensureReady(false);
+        const newUser = {
+          id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          username,
+          password,
+          is_admin: 0,
+          is_banned: 0,
+          ban_reason: '',
+          created_at: new Date().toISOString()
+        };
+        await executeStmt(
+          `INSERT INTO users (id, username, password, is_admin, is_banned, ban_reason, created_at) VALUES (?, ?, ?, 0, 0, '', ?)`,
+          [newUser.id, newUser.username, newUser.password, newUser.created_at]
+        );
+        currentUser = newUser;
+        await refreshAllData(false);
+        enterApp();
+        showToast('Account created! Welcome to SPost.', 'success');
+      } catch (err) {
+        const msg = err.message.toLowerCase().includes('unique') ? 'That username is already taken.' : err.message;
+        showAuthError(msg);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+      }
+    }
+
+    function enterApp() {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      const pill = document.getElementById('headerUserPill');
+      pill.classList.remove('hidden');
+      pill.classList.add('inline-flex');
+      document.getElementById('headerUsername').textContent = '@' + currentUser.username;
+
+      const isAdmin = Number(currentUser.is_admin) === 1;
+      document.getElementById('headerAdminBadge').classList.toggle('hidden', !isAdmin);
+      const adminBtn = document.getElementById('adminTabBtn');
+      if (isAdmin) { adminBtn.classList.remove('hidden'); adminBtn.classList.add('inline-flex'); }
+      else { adminBtn.classList.add('hidden'); adminBtn.classList.remove('inline-flex'); }
+      document.getElementById('adminAnonWrapper').classList.toggle('hidden', !isAdmin);
+
+      switchTab('feed');
+      renderApp();
+    }
+
+    function handleSignOut() {
+      currentUser = null;
+      activeGroupFilter = '';
+      feedFilter = '';
+      composerMedia = [];
+      mediaItems = [];
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('headerUserPill').classList.add('hidden');
+      document.getElementById('headerUserPill').classList.remove('inline-flex');
+      document.getElementById('authScreen').classList.remove('hidden');
+      document.getElementById('signInPassword').value = '';
+      switchAuthTab('signin');
+    }
+
+    // ---------- NAVIGATION ----------
+    function switchTab(tab) {
+      activeTab = tab;
+      ['feed', 'search', 'post', 'settings', 'admin'].forEach(t => {
+        const sec = document.getElementById(`tab-${t}`);
+        if (sec) sec.classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.app-tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        if (btn.dataset.tab === 'admin') {
+          btn.className = `app-tab-btn px-4 py-2 rounded-2xl text-sm font-semibold transition items-center gap-2 shrink-0 ${btn.classList.contains('hidden') ? 'hidden' : 'inline-flex'} ` +
+            (active ? 'bg-amber-500 text-zinc-950 shadow-sm' : 'bg-white dark:bg-zinc-900 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/10');
+        } else {
+          btn.className = 'app-tab-btn px-4 py-2 rounded-2xl text-sm font-semibold transition flex items-center gap-2 shrink-0 ' +
+            (active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800');
+        }
+      });
+      renderApp();
+    }
+
+    function goToAnonPost() {
+      switchTab('post');
+      const cb = document.getElementById('postAsAnonCheckbox');
+      if (cb) cb.checked = true;
+    }
+
+    // ---------- RENDER ALL ----------
+    function renderApp() {
+      if (!currentUser) return;
+      document.getElementById('headerUsername').textContent = '@' + currentUser.username;
+      document.getElementById('settingsCurrentUser').textContent = '@' + currentUser.username;
+      const urlInput = document.getElementById('tursoUrlInput');
+      const tokInput = document.getElementById('tursoTokenInput');
+      if (urlInput && !urlInput.value) urlInput.value = TURSO_URL;
+      if (tokInput && !tokInput.value) tokInput.value = TURSO_TOKEN;
+      renderGroupsUI();
+      renderSearchAndFeed();
+      if (Number(currentUser.is_admin) === 1) renderAdminPanel();
+    }
+
+    // ---------- GROUPS ----------
+    function getMyGroupIds() {
+      return allGroupMembers.filter(m => m.user_id === currentUser.id).map(m => m.group_id);
+    }
+
+    function renderGroupsUI() {
+      const myIds = getMyGroupIds();
+      const myGroups = allGroups.filter(g => myIds.includes(g.id));
+
+      // Post group select
+      const postSel = document.getElementById('postGroupSelect');
+      if (postSel) {
+        postSel.innerHTML = `<option value="">Public (All Posts)</option>` +
+          allGroups.map(g => `<option value="${g.id}">${escapeHtml(g.name)} (${escapeHtml(g.join_code)})</option>`).join('');
+      }
+
+      // Joined groups list
+      const listEl = document.getElementById('joinedGroupsList');
+      if (myGroups.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 italic">No groups yet. Create or join one!</p>`;
+      } else {
+        listEl.innerHTML = myGroups.map(g => `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/70">
+            <button onclick="setGroupFilter('${g.id}'); switchTab('feed');" class="text-left min-w-0 flex-1">
+              <div class="text-xs font-semibold truncate hover:text-indigo-500 transition">${escapeHtml(g.name)}</div>
+              <div class="text-[10px] font-mono text-slate-500 dark:text-zinc-400">Code: ${escapeHtml(g.join_code)}</div>
+            </button>
+            <button onclick="copyText('${g.join_code}', 'Group code copied!')" class="text-[10px] font-semibold px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-700 transition">Copy</button>
+          </div>
+        `).join('');
+      }
+
+      // Filter dropdown on Feed tab
+      const filterSel = document.getElementById('feedGroupFilterSelect');
+      if (filterSel) {
+        filterSel.innerHTML = `<option value="">Filter by Group...</option>` +
+          allGroups.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
+        filterSel.value = activeGroupFilter || '';
+      }
+
+      // Filter pills
+      const allBtn = document.getElementById('filterAllBtn');
+      const pill = document.getElementById('activeGroupFilterPill');
+      if (!activeGroupFilter) {
+        allBtn.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 text-white shrink-0 transition';
+        pill.classList.add('hidden');
+        pill.classList.remove('inline-flex');
+      } else {
+        const g = allGroups.find(x => x.id === activeGroupFilter);
+        allBtn.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shrink-0 transition';
+        document.getElementById('activeGroupFilterName').textContent = g ? g.name : 'Group';
+        pill.classList.remove('hidden');
+        pill.classList.add('inline-flex');
+      }
+    }
+
+    function setGroupFilter(gid) {
+      activeGroupFilter = gid;
+      feedFilter = gid;
+      renderGroupsUI();
+      renderSearchAndFeed();
+    }
+
+    async function handleCreateGroup(e) {
+      e.preventDefault();
+      const name = document.getElementById('newGroupNameInput').value.trim();
+      const customCode = (document.getElementById('newGroupCodeInput')?.value || '').trim();
+      if (!name) return;
+      let code = customCode || String(Math.floor(100000 + Math.random() * 900000));
+      if (!/^\d{6}$/.test(code)) {
+        return showToast('Join code must be exactly 6 digits.', 'error');
+      }
+      if (allGroups.some(g => g.join_code === code)) {
+        if (customCode) return showToast('That 6-digit code is already in use.', 'error');
+        code = String(Math.floor(100000 + Math.random() * 900000));
+      }
+      const gid = 'g_' + Date.now();
+      try {
+        await tursoPipeline([
+          { sql: `INSERT INTO groups (id, name, join_code, created_by, created_at) VALUES (?, ?, ?, ?, ?)`, args: [gid, name, code, currentUser.id, new Date().toISOString()] },
+          { sql: `INSERT INTO group_members (group_id, user_id) VALUES (?, ?)`, args: [gid, currentUser.id] }
+        ]);
+        document.getElementById('newGroupNameInput').value = '';
+        if (document.getElementById('newGroupCodeInput')) document.getElementById('newGroupCodeInput').value = '';
+        await refreshAllData(false);
+        showToast(`Group created! Join code: ${code}`, 'success');
+      } catch (err) {
+        showToast('Failed to create group: ' + err.message, 'error');
+      }
+    }
+
+    async function handleJoinGroup(e) {
+      e.preventDefault();
+      const code = document.getElementById('joinCodeInput').value.trim();
+      const group = allGroups.find(g => g.join_code === code);
+      if (!group) return showToast('No group found with that 6-digit code.', 'error');
+      if (allGroupMembers.some(m => m.group_id === group.id && m.user_id === currentUser.id)) {
+        return showToast('You are already in that group.', 'info');
+      }
+      try {
+        await tursoExec(`INSERT INTO group_members (group_id, user_id) VALUES (?, ?)`, [group.id, currentUser.id]);
+        document.getElementById('joinCodeInput').value = '';
+        await refreshAllData(false);
+        showToast(`Joined "${group.name}"!`, 'success');
+      } catch (err) {
+        showToast('Could not join group: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- FEED & SEARCH ----------
+    function renderSearchAndFeed() {
+      const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+      searchQuery = q;
+
+      // People search
+      const peopleBox = document.getElementById('peopleSearchResults');
+      if (peopleBox) {
+        if (!q) {
+          peopleBox.innerHTML = `<p class="text-[11px] text-slate-400">Type a username to find people.</p>`;
+        } else {
+          const matches = allUsers.filter(u => u.username.toLowerCase().includes(q));
+          peopleBox.innerHTML = matches.length === 0
+            ? `<p class="text-[11px] text-slate-400">No users match "${escapeHtml(q)}".</p>`
+            : matches.map(u => `
+              <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 text-xs">
+                <span class="font-semibold">@${escapeHtml(u.username)}</span>
+                <span class="text-[10px] ${u.is_banned ? 'text-rose-500 font-bold' : u.is_admin ? 'text-amber-500 font-bold' : 'text-slate-400'}">
+                  ${u.is_banned ? 'BANNED' : u.is_admin ? 'ADMIN' : 'Member'}
+                </span>
+              </div>
+            `).join('');
+        }
+      }
+
+      // Posts filter
+      let filteredPosts = allPosts.slice();
+      if (activeGroupFilter) {
+        filteredPosts = filteredPosts.filter(p => p.group_id === activeGroupFilter);
+      }
+      if (q) {
+        filteredPosts = filteredPosts.filter(p =>
+          (p.caption || '').toLowerCase().includes(q) ||
+          (p.author_name || '').toLowerCase().includes(q)
+        );
+      }
+
+      const feed = document.getElementById('feedContainer');
+      if (!feed) return;
+      if (filteredPosts.length === 0) {
+        feed.innerHTML = `
+          <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-10 text-center">
+            <p class="text-sm font-semibold text-slate-500 dark:text-zinc-400">No posts yet.</p>
+            <p class="text-xs text-slate-400 mt-1">Head to the <strong>Post</strong> tab to share something!</p>
+          </div>`;
+        return;
+      }
+
+      const isAdmin = Number(currentUser.is_admin) === 1;
+
+      feed.innerHTML = filteredPosts.map(p => {
+        const group = p.group_id ? allGroups.find(g => g.id === p.group_id) : null;
+        let media = [];
+        try { media = JSON.parse(p.media_json || '[]'); } catch {}
+        const postLikes = allLikes.filter(l => l.post_id === p.id);
+        const likedByMe = postLikes.some(l => l.user_id === currentUser.id);
+        const postComments = allComments.filter(c => c.post_id === p.id);
+        const isOpen = expandedComments.has(p.id);
+        const timeStr = p.created_at ? new Date(p.created_at).toLocaleString() : '';
+
+        let mediaHtml = '';
+        if (media.length === 1) {
+          const m = media[0];
+          mediaHtml = m.type === 'video'
+            ? `<video src="${escapeHtml(m.url)}" controls class="w-full max-h-[460px] rounded-2xl bg-black mt-3"></video>`
+            : `<img src="${escapeHtml(m.url)}" alt="Post image" class="w-full max-h-[460px] object-cover rounded-2xl mt-3 bg-slate-200 dark:bg-zinc-800" />`;
+        } else if (media.length > 1) {
+          mediaHtml = `<div class="grid grid-cols-2 gap-2 mt-3">` +
+            media.map(m => m.type === 'video'
+              ? `<video src="${escapeHtml(m.url)}" controls class="w-full h-48 object-cover rounded-2xl bg-black"></video>`
+              : `<img src="${escapeHtml(m.url)}" alt="Post image" class="w-full h-48 object-cover rounded-2xl bg-slate-200 dark:bg-zinc-800" />`
+            ).join('') + `</div>`;
+        }
+
+        return `
+          <article class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                  ${escapeHtml((p.author_name || 'A')[0].toUpperCase())}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-sm truncate">${escapeHtml(p.author_name || 'Anonymous')}</span>
+                    ${group ? `<button onclick="setGroupFilter('${group.id}')" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400 border border-fuchsia-500/20">${escapeHtml(group.name)}</button>` : ''}
+                  </div>
+                  <div class="text-[11px] text-slate-400">${escapeHtml(timeStr)}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openReportModal('${p.id}')" title="Report post" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold text-slate-500 dark:text-zinc-400 hover:bg-rose-500/10 hover:text-rose-500 transition">Report</button>
+                ${(isAdmin || p.user_id === currentUser.id) ? `<button onclick="handleDeletePost('${p.id}')" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition">${isAdmin ? 'Take Down' : 'Delete'}</button>` : ''}
+              </div>
+            </div>
+
+            ${p.caption ? `<p class="mt-3 text-sm leading-relaxed whitespace-pre-wrap">${escapeHtml(p.caption)}</p>` : ''}
+            ${mediaHtml}
+
+            <div class="mt-4 pt-3 border-t border-slate-100 dark:border-zinc-800 flex items-center gap-2 flex-wrap">
+              <button onclick="handleToggleLike('${p.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${likedByMe ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400' : 'bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700'}">
+                <span>${likedByMe ? '♥' : '♡'}</span> ${postLikes.length}
+              </button>
+              <button onclick="toggleComments('${p.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition">
+                💬 ${postComments.length}
+              </button>
+              <button onclick="copyText('${window.location.href.split('#')[0]}#post-${p.id}', 'Share link copied!')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition">
+                Share
+              </button>
+            </div>
+
+            <div id="comments-${p.id}" class="${isOpen ? '' : 'hidden'} mt-3 pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
+              ${postComments.map(c => `
+                <div class="px-3 py-2 rounded-2xl bg-slate-50 dark:bg-zinc-800/70 text-xs">
+                  <span class="font-bold">@${escapeHtml(c.author_name)}</span>
+                  <span class="ml-1.5 text-slate-700 dark:text-zinc-300">${escapeHtml(c.text)}</span>
+                </div>
+              `).join('')}
+              <form onsubmit="handleAddComment(event, '${p.id}')" class="flex gap-2 pt-1">
+                <input id="commentInput-${p.id}" type="text" required placeholder="Write a comment..."
+                  class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0 transition">Send</button>
+              </form>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // ---------- POST COMPOSER ----------
+    function handleMediaFiles(event) {
+      const files = Array.from(event.target.files || []);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          composerMedia.push({
+            type: file.type.startsWith('video/') ? 'video' : 'image',
+            url: reader.result
+          });
+          mediaItems = composerMedia;
+          renderMediaPreviews();
+        };
+        reader.readAsDataURL(file);
+      });
+      event.target.value = '';
+    }
+
+    function addMediaUrl() {
+      const url = document.getElementById('mediaUrlInput').value.trim();
+      const type = document.getElementById('mediaUrlType').value;
+      if (!url) return;
+      composerMedia.push({ type, url });
+      mediaItems = composerMedia;
+      document.getElementById('mediaUrlInput').value = '';
+      renderMediaPreviews();
+    }
+
+    function removeMediaAt(idx) {
+      composerMedia.splice(idx, 1);
+      mediaItems = composerMedia;
+      renderMediaPreviews();
+    }
+
+    function renderMediaPreviews() {
+      const grid = document.getElementById('mediaPreviewGrid');
+      if (!grid) return;
+      grid.innerHTML = composerMedia.map((m, i) => `
+        <div class="relative rounded-xl overflow-hidden bg-black/10 border border-slate-200 dark:border-zinc-700">
+          ${m.type === 'video'
+            ? `<video src="${escapeHtml(m.url)}" class="w-full h-24 object-cover"></video>`
+            : `<img src="${escapeHtml(m.url)}" class="w-full h-24 object-cover" />`}
+          <button type="button" onclick="removeMediaAt(${i})" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white text-xs font-bold hover:bg-rose-600 transition">&times;</button>
+        </div>
+      `).join('');
+    }
+
+    async function handleCreatePost() {
+      const caption = document.getElementById('postCaptionInput').value.trim();
+      const groupId = document.getElementById('postGroupSelect').value;
+      const isAnon = Number(currentUser.is_admin) === 1 && document.getElementById('postAsAnonCheckbox').checked;
+      if (!caption && composerMedia.length === 0) {
+        return showToast('Add a caption or at least one image/video.', 'error');
+      }
+
+      const btn = document.getElementById('publishPostBtn');
+      btn.disabled = true;
+      btn.textContent = 'Publishing...';
+      try {
+        await tursoExec(
+          `INSERT INTO posts (id, user_id, author_name, group_id, caption, media_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          ['p_' + Date.now(), currentUser.id, isAnon ? '(Anonymous)' : currentUser.username, groupId || '', caption, JSON.stringify(composerMedia), new Date().toISOString()]
+        );
+        document.getElementById('postCaptionInput').value = '';
+        document.getElementById('postAsAnonCheckbox').checked = false;
+        composerMedia = [];
+        mediaItems = [];
+        renderMediaPreviews();
+        await refreshAllData(false);
+        switchTab('feed');
+        showToast(isAnon ? 'Posted as (Anonymous)!' : 'Post published!', 'success');
+      } catch (err) {
+        showToast('Failed to publish: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Publish Post';
+      }
+    }
+
+    // ---------- POST ACTIONS ----------
+    async function handleToggleLike(postId) {
+      const exists = allLikes.some(l => l.post_id === postId && l.user_id === currentUser.id);
+      try {
+        if (exists) {
+          await tursoExec(`DELETE FROM likes WHERE post_id = ? AND user_id = ?`, [postId, currentUser.id]);
+        } else {
+          await tursoExec(`INSERT OR IGNORE INTO likes (post_id, user_id) VALUES (?, ?)`, [postId, currentUser.id]);
+        }
+        await refreshAllData(false);
+      } catch (err) {
+        showToast('Like failed: ' + err.message, 'error');
+      }
+    }
+
+    function toggleComments(postId) {
+      if (expandedComments.has(postId)) expandedComments.delete(postId);
+      else expandedComments.add(postId);
+      const el = document.getElementById(`comments-${postId}`);
+      if (el) el.classList.toggle('hidden');
+    }
+
+    async function handleAddComment(e, postId) {
+      e.preventDefault();
+      const input = document.getElementById(`commentInput-${postId}`);
+      const text = input.value.trim();
+      if (!text) return;
+      try {
+        await tursoExec(
+          `INSERT INTO comments (id, post_id, user_id, author_name, text, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+          ['c_' + Date.now(), postId, currentUser.id, currentUser.username, text, new Date().toISOString()]
+        );
+        expandedComments.add(postId);
+        await refreshAllData(false);
+      } catch (err) {
+        showToast('Comment failed: ' + err.message, 'error');
+      }
+    }
+
+    async function handleDeletePost(postId) {
+      try {
+        await tursoPipeline([
+          { sql: `DELETE FROM posts WHERE id = ?`, args: [postId] },
+          { sql: `DELETE FROM comments WHERE post_id = ?`, args: [postId] },
+          { sql: `DELETE FROM likes WHERE post_id = ?`, args: [postId] }
+        ]);
+        await refreshAllData(false);
+        showToast('Post removed.', 'info');
+      } catch (err) {
+        showToast('Could not remove post: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- REPORTS ----------
+    function openReportModal(postId) {
+      reportingPostId = postId;
+      modalState.reportPostId = postId;
+      document.getElementById('reportReasonInput').value = '';
+      document.getElementById('reportModal').classList.remove('hidden');
+    }
+
+    function closeReportModal() {
+      reportingPostId = null;
+      modalState.reportPostId = null;
+      document.getElementById('reportModal').classList.add('hidden');
+    }
+
+    async function submitReport() {
+      const reason = document.getElementById('reportReasonInput').value.trim();
+      if (!reason) return showToast('Please write a reason.', 'error');
+      try {
+        await tursoExec(
+          `INSERT INTO reports (id, post_id, reporter_id, reporter_name, reason, admin_response, status, created_at) VALUES (?, ?, ?, ?, ?, '', 'open', ?)`,
+          ['r_' + Date.now(), reportingPostId, currentUser.id, currentUser.username, reason, new Date().toISOString()]
+        );
+        closeReportModal();
+        await refreshAllData(false);
+        showToast('Report submitted to Admin.', 'success');
+      } catch (err) {
+        showToast('Report failed: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- SETTINGS ----------
+    async function handleChangeUsername() {
+      const val = document.getElementById('newUsernameInput').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+      if (!val) return showToast('Enter a valid username.', 'error');
+      try {
+        await tursoExec(`UPDATE users SET username = ? WHERE id = ?`, [val, currentUser.id]);
+        document.getElementById('newUsernameInput').value = '';
+        await refreshAllData(false);
+        showToast('Username updated!', 'success');
+      } catch (err) {
+        showToast(err.message.toLowerCase().includes('unique') ? 'Username already taken.' : err.message, 'error');
+      }
+    }
+
+    async function handleChangePassword() {
+      const curr = document.getElementById('currentPasswordInput')?.value || '';
+      const val = document.getElementById('newPasswordInput').value;
+      if (val.length < 4) return showToast('Password must be at least 4 characters.', 'error');
+      try {
+        await ensureReady(false);
+        const userRow = await queryOne(`SELECT password FROM users WHERE id = ?`, [currentUser.id]);
+        if (curr && userRow && userRow.password !== curr) {
+          return showToast('Current password is incorrect.', 'error');
+        }
+        await executeStmt(`UPDATE users SET password = ? WHERE id = ?`, [val, currentUser.id]);
+        if (document.getElementById('currentPasswordInput')) document.getElementById('currentPasswordInput').value = '';
+        document.getElementById('newPasswordInput').value = '';
+        await refreshAllData(false);
+        showToast('Password updated!', 'success');
+      } catch (err) {
+        showToast('Password update failed: ' + err.message, 'error');
+      }
+    }
+
+    function openDeleteModal() {
+      modalState.deleteAccountOpen = true;
+      document.getElementById('deleteModal').classList.remove('hidden');
+    }
+
+    function closeDeleteModal() {
+      modalState.deleteAccountOpen = false;
+      document.getElementById('deleteModal').classList.add('hidden');
+    }
+
+    async function confirmDeleteAccount() {
+      const uid = currentUser.id;
+      try {
+        await tursoPipeline([
+          { sql: `DELETE FROM users WHERE id = ?`, args: [uid] },
+          { sql: `DELETE FROM group_members WHERE user_id = ?`, args: [uid] }
+        ]);
+        closeDeleteModal();
+        handleSignOut();
+        showToast('Account deleted.', 'info');
+      } catch (err) {
+        showToast('Delete failed: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- ADMIN PANEL ----------
+    function renderAdminPanel() {
+      const openCount = allReports.filter(r => r.status !== 'resolved').length;
+      const badge = document.getElementById('openReportsBadge');
+      if (openCount > 0) {
+        badge.textContent = String(openCount);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      // Users list
+      const usersEl = document.getElementById('adminUsersList');
+      usersEl.innerHTML = allUsers.map(u => `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/70">
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold truncate">@${escapeHtml(u.username)} ${u.is_admin ? '<span class="text-amber-500">[ADMIN]</span>' : ''}</div>
+            <div class="text-[10px] ${u.is_banned ? 'text-rose-500 font-bold' : 'text-emerald-500'}">
+              ${u.is_banned ? `Banned${u.ban_reason ? ': ' + escapeHtml(u.ban_reason) : ''}` : 'Active'}
+            </div>
+          </div>
+          ${u.id !== currentUser.id ? `
+            <div class="flex items-center gap-1.5">
+              ${!u.is_banned ? `<input id="banReason-${u.id}" type="text" placeholder="Ban reason..." class="w-28 px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-[11px] focus:outline-none focus:ring-2 focus:ring-rose-500" />` : ''}
+              <button onclick="handleToggleBan('${u.id}', ${u.is_banned ? 0 : 1})" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition shrink-0 ${u.is_banned ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-rose-600 hover:bg-rose-500 text-white'}">
+                ${u.is_banned ? 'Unban' : 'Ban'}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `).join('');
+
+      // Reports list
+      const repEl = document.getElementById('adminReportsList');
+      if (allReports.length === 0) {
+        repEl.innerHTML = `<p class="text-xs text-slate-400 italic">No reports submitted.</p>`;
+      } else {
+        repEl.innerHTML = allReports.map(r => {
+          const post = allPosts.find(p => p.id === r.post_id);
+          return `
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/70 space-y-2">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-bold">Reported by @${escapeHtml(r.reporter_name || 'user')}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'resolved' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'}">${escapeHtml(r.status || 'open')}</span>
+              </div>
+              <p class="text-xs text-slate-700 dark:text-zinc-300"><strong>Reason:</strong> ${escapeHtml(r.reason)}</p>
+              <p class="text-[11px] text-slate-400 truncate"><strong>Post:</strong> ${post ? escapeHtml(post.caption || '[Media post]') : 'Post already removed'}</p>
+              ${r.admin_response ? `<div class="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px]"><strong>Admin Response:</strong> ${escapeHtml(r.admin_response)}</div>` : ''}
+              <div class="flex gap-2 pt-1">
+                <input id="repResp-${r.id}" type="text" value="${escapeHtml(r.admin_response || '')}" placeholder="Write admin response..."
+                  class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                <button onclick="handleRespondReport('${r.id}')" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold shrink-0 transition">Save Response</button>
+                ${post ? `<button onclick="handleDeletePost('${post.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shrink-0 transition">Take Down</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    async function handleToggleBan(uid, newVal) {
+      const reason = newVal ? (document.getElementById(`banReason-${uid}`)?.value.trim() || '') : '';
+      try {
+        await tursoExec(`UPDATE users SET is_banned = ?, ban_reason = ? WHERE id = ?`, [newVal, reason, uid]);
+        await refreshAllData(false);
+        showToast(newVal ? 'User banned.' : 'User unbanned.', newVal ? 'error' : 'success');
+      } catch (err) {
+        showToast('Ban update failed: ' + err.message, 'error');
+      }
+    }
+
+    async function handleRespondReport(reportId) {
+      const input = document.getElementById(`repResp-${reportId}`);
+      const text = input.value.trim();
+      if (!text) return showToast('Enter a response first.', 'error');
+      try {
+        await tursoExec(`UPDATE reports SET admin_response = ?, status = 'resolved' WHERE id = ?`, [text, reportId]);
+        await refreshAllData(false);
+        showToast('Response saved & report resolved.', 'success');
+      } catch (err) {
+        showToast('Failed to respond: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- CLIPBOARD HELPER ----------
+    function copyText(text, toastMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast(toastMsg || 'Copied!', 'success');
+      } catch {
+        showToast('Copy failed.', 'error');
+      }
+    }
+
+    // ---------- BOOT (NON-BLOCKING) ----------
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        // Always show Sign In screen immediately
+        document.getElementById('authScreen').classList.remove('hidden');
+        document.getElementById('appShell').classList.add('hidden');
+      } catch (e) { console.error(e); }
+      // Connect to Turso in the background without blocking UI
+      initTurso(false);
+    });
+  </script>
+</body>
+</html>
